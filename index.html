@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบบันทึกเวลาเข้างานและตรวจสอบกำลังพล</title>
+  <link href="https://googleapis.com" rel="stylesheet">
+  <script src="js/api-config.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: rgba(30, 41, 59, 0.78);
+      --border: rgba(255, 255, 255, 0.1);
+      --primary: #3b82f6;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Sarabun', sans-serif; }
+    body {
+      background: radial-gradient(circle at top, #1e293b, #0f172a);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 20px 16px;
+    }
+    .container {
+      width: 100%;
+      max-width: 460px;
+      background: var(--card);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 24px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.45);
+      height: fit-content;
+    }
+    .view { display: none; }
+    .view.active { display: block; animation: fadeIn 0.25s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Header หน้าหลัก */
+    .header-center { text-align: center; margin-bottom: 20px; }
+    .logo-box {
+      width: 64px; height: 64px;
+      background: rgba(59, 130, 246, 0.2);
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      border-radius: 18px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 32px; margin: 0 auto 12px;
+    }
+    h1 { font-size: 22px; font-weight: 700; }
+    .subtitle { color: var(--muted); font-size: 14px; margin-top: 4px; }
+
+    /* Status API */
+    .api-badge {
+      padding: 10px 14px; border-radius: 12px; font-size: 13px;
+      margin-bottom: 18px; display: flex; align-items: center; gap: 8px;
+    }
+    .api-ok { background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.3); color: #6ee7b7; }
+    .api-warn { background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.3); color: #fcd34d; }
+
+    /* Menu Cards */
+    .menu-card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-decoration: none;
+      color: var(--text);
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .menu-card:hover { background: rgba(255, 255, 255, 0.09); transform: translateY(-2px); }
+    .menu-card.highlight {
+      border-color: rgba(59, 130, 246, 0.45);
+      background: rgba(59, 130, 246, 0.08);
+    }
+    .menu-left { display: flex; align-items: center; gap: 14px; }
+    .menu-icon { font-size: 26px; }
+    .menu-title { font-weight: 600; font-size: 16px; }
+    .menu-desc { font-size: 13px; color: var(--muted); }
+    .arrow { font-size: 20px; color: var(--muted); }
+
+    /* Dashboard View */
+    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .back-btn {
+      background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+      color: var(--text); padding: 6px 12px; border-radius: 10px;
+      cursor: pointer; font-size: 14px;
+    }
+    .filter-row {
+      display: flex; gap: 8px; margin-bottom: 14px;
+    }
+    input[type="date"], input[type="text"] {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border);
+      color: white;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      width: 100%;
+    }
+    .btn-refresh {
+      background: var(--primary); color: white; border: none;
+      padding: 0 14px; border-radius: 10px; cursor: pointer; font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* การ์ดสรุป 4 หัวข้อ (กดเลือกดูรายการได้) */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .stat-box {
+      padding: 14px;
+      border-radius: 14px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: 0.2s;
+      text-align: left;
+    }
+    .stat-box.total { background: rgba(59, 130, 246, 0.14); }
+    .stat-box.ontime { background: rgba(16, 185, 129, 0.14); }
+    .stat-box.late { background: rgba(245, 158, 11, 0.14); }
+    .stat-box.absent { background: rgba(239, 68, 68, 0.14); }
+
+    .stat-box.active.total { border-color: var(--primary); }
+    .stat-box.active.ontime { border-color: var(--success); }
+    .stat-box.active.late { border-color: var(--warning); }
+    .stat-box.active.absent { border-color: var(--danger); }
+
+    .stat-label { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; }
+    .stat-num { font-size: 26px; font-weight: 700; margin-top: 4px; }
+    .total .stat-num { color: #60a5fa; }
+    .ontime .stat-num { color: #34d399; }
+    .late .stat-num { color: #fbbf24; }
+    .absent .stat-num { color: #f87171; }
+
+    /* รายชื่อกำลังพล */
+    .list-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin: 12px 0 8px; font-size: 14px; font-weight: 600;
+    }
+    .person-list {
+      max-height: 340px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 4px;
+    }
+    .person-item {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      padding: 12px 14px;
+      border-radius: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .person-name { font-weight: 600; font-size: 15px; }
+    .person-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .badge {
+      padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600;
+    }
+    .badge-ontime { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .badge-late { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .badge-absent { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .empty-msg { text-align: center; color: var(--muted); padding: 30px 10px; font-size: 14px; }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <!-- ==================== 1. หน้าเมนูหลัก ==================== -->
+    <div id="menuView" class="view active">
+      <div class="header-center">
+        <div class="logo-box">🏢</div>
+        <h1>ระบบบันทึกเวลาเข้างาน</h1>
+        <p class="subtitle">Face Recognition & GPS Attendance</p>
+      </div>
+
+      <div id="apiStatus" class="api-badge api-warn">⏳ กำลังตรวจสอบการเชื่อมต่อ API...</div>
+
+      <!-- เมนูที่เพิ่มเข้ามาใหม่ -->
+      <div class="menu-card highlight" onclick="openDashboard()">
+        <div class="menu-left">
+          <span class="menu-icon">📊</span>
+          <div>
+            <div class="menu-title">ตรวจสอบกำลังพล</div>
+            <div class="menu-desc">ยอดเข้างาน / มาสาย / ขาด-ไม่มาทำงาน</div>
+          </div>
+        </div>
+        <span class="arrow">›</span>
+      </div>
+
+      <a href="scan.html" class="menu-card">
+        <div class="menu-left">
+          <span class="menu-icon">📷</span>
+          <div>
+            <div class="menu-title">สแกนเข้างาน</div>
+            <div class="menu-desc">ยืนยันตัวตนด้วยใบหน้า + GPS</div>
+          </div>
+        </div>
+        <span class="arrow">›</span>
+      </a>
+
+      <a href="register.html" class="menu-card">
+        <div class="menu-left">
+          <span class="menu-icon">👤</span>
+          <div>
+            <div class="menu-title">ลงทะเบียนกำลังพล</div>
+            <div class="menu-desc">บันทึกข้อมูลใบหน้าใหม่</div>
+          </div>
+        </div>
+        <span class="arrow">›</span>
+      </a>
+
+      <a href="config.html" class="menu-card">
+        <div class="menu-left">
+          <span class="menu-icon">⚙️</span>
+          <div>
+            <div class="menu-title">ตั้งค่าระบบ</div>
+            <div class="menu-desc">จัดการ GPS และ API (Admin)</div>
+          </div>
+        </div>
+        <span class="arrow">›</span>
+      </a>
+    </div>
+
+    <!-- ==================== 2. หน้าตรวจสอบกำลังพล ==================== -->
+    <div id="dashboardView" class="view">
+      <div class="top-bar">
+        <button class="back-btn" onclick="switchView('menuView')">← เมนูหลัก</button>
+        <strong>📊 สถานะกำลังพลรายวัน</strong>
+      </div>
+
+      <!-- เลือกวันที่ -->
+      <div class="filter-row">
+        <input type="date" id="datePicker" onchange="loadDashboardData()">
+        <button class="btn-refresh" onclick="loadDashboardData()">🔄 รีเฟรช</button>
+      </div>
+
+      <!-- การ์ดหัวข้อ กดเลือกดูรายชื่อแต่ละหมวดได้ -->
+      <div class="stats-grid">
+        <div class="stat-box total active" id="tab-all" onclick="selectCategory('all')">
+          <div class="stat-label"><span>👥 กำลังพลทั้งหมด</span><span>ดูรายการ</span></div>
+          <div class="stat-num" id="count-total">-</div>
+        </div>
+        <div class="stat-box ontime" id="tab-onTime" onclick="selectCategory('onTime')">
+          <div class="stat-label"><span>✅ เข้างานปกติ</span><span>กดดู</span></div>
+          <div class="stat-num" id="count-onTime">-</div>
+        </div>
+        <div class="stat-box late" id="tab-late" onclick="selectCategory('late')">
+          <div class="stat-label"><span>⚠️ มาสาย</span><span>กดดู</span></div>
+          <div class="stat-num" id="count-late">-</div>
+        </div>
+        <div class="stat-box absent" id="tab-absent" onclick="selectCategory('absent')">
+          <div class="stat-label"><span>❌ ขาด / ไม่มาทำงาน</span><span>กดดู</span></div>
+          <div class="stat-num" id="count-absent">-</div>
+        </div>
+      </div>
+
+      <!-- ช่องค้นหาชื่อ -->
